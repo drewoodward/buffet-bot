@@ -1,6 +1,6 @@
 # buffet bot
 
-A multi-agent trading analyst. Three cycles a day: it reads the market, reads
+A multi-agent trading analyst. Two cycles a day: it reads the market, reads
 Kevin's Alpha Report, forms an independent view, and reports. Execution is
 gated — see below.
 
@@ -91,7 +91,7 @@ are the design, not an oversight:
 
     ~/buffet-bot/          this repo
     ~/mcp/                 the MCP servers, one dir each
-    ~/.tv-profile          chromium profile holding the TradingView login
+    ~/snap/chromium/common/tv-profile   chromium profile holding the TradingView login
     /srv/buffet-bot/       the one-way publish directory (see DASHBOARD.md)
     /home/openclaw/        the OpenClaw dashboard, a SEPARATE Linux user
 
@@ -361,6 +361,31 @@ shared one. The Open API ids are in `.env`: `WEBULL_ACCOUNT_ID` (margin) and
 - A cash account's balance has `buying_power` + `settled_cash`, not
   `day_buying_power` (confirmed 7 Oct 2026). Fractional orders, stops and
   option orders have not been tried on the cash account yet.
+
+## Two cycles and the NAS inbox (15 Dec 2026)
+
+Andre moved the bot to an Ubuntu VM on his Proxmox server and changed two
+things. Where earlier sections describe the old schedule or Google Drive, this
+section wins.
+
+- **Schedule: `morning` (10:00 ET) and `preclose` (15:30 ET), nothing else.**
+  `morning` replaced premarket, alpha-check and intraday. `preclose` replaced
+  postclose and runs with the market still open. **Both are trading cycles**
+  (Andre, 18 Dec 2026), with one exception: `preclose` opens no option that
+  expires that day, because trail.py closes those at 15:40. risk.py enforces it
+  from `"phase": "preclose"` in the account payload.
+- **Fills after 15:30 are booked the next morning.** The stop watcher sells until
+  the close and shuts expiring options at 15:40, after `preclose` has run.
+  `morning` step 2 records those before any proposal, with `trade_date` set to the
+  day of the fill (`kb.py resolve-order`). Skip that and the pattern day trader
+  count is wrong.
+- **The inbox is a NAS folder** (`config.json -> alpha_inbox`). It replaced the
+  Drive folder and the local `inbox/`, and Drive is no longer in any
+  `--allowedTools`. `lib/alpha.py scan` returns `ok: false` when the share isn't
+  mounted. Don't soften that to an empty list: an unmounted folder looks the same
+  as "no report today".
+- **Other documents** go in the same folder and are ingested with `--kind other`.
+  Calls can't be attached to them, which keeps Kevin's record his.
 
 ## How Andre wants to be talked to
 

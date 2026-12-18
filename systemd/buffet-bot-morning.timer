@@ -1,0 +1,10 @@
+[Unit]
+Description=buffet bot — morning cycle (report + trading), 10:00am Eastern, weekdays
+
+[Timer]
+OnCalendar=Mon-Fri 10:00:00 America/New_York
+Persistent=false
+Unit=buffet-bot@morning.service
+
+[Install]
+WantedBy=timers.target

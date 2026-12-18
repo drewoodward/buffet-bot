@@ -6,16 +6,16 @@ is not allowed to be talked out of anything.
 
 ## Architecture
 
-Everything runs on one Linux host (millie). The diagram reads top to bottom:
+Everything runs on one Linux host. The diagram reads top to bottom:
 what starts a run, who does the thinking, where the data comes from, what is
 allowed to touch real money, and where the results go.
 
 ```
  TRIGGERS (systemd --user timers, America/New_York, weekdays)
  ─────────────────────────────────────────────────────────────────────────────
-  07:00 premarket   09:10 alpha-check   10:00 intraday   16:30 postclose
-        │                 │                   │                │
-        └─────────────────┴─────────┬─────────┴────────────────┘
+  10:00 morning  (report + Alpha Report + trading)      15:30 preclose  (trading + books)
+        │                                                      │
+        └───────────────────────────┬──────────────────────────┘
                                     ▼
                      buffet-bot@<cycle>.service      Andre's phone (Telegram)
                                     │                         │ texts
@@ -47,7 +47,7 @@ allowed to touch real money, and where the results go.
   Web search       TradingView MCP     lib/kb.py            lib/risk.py
   Webull connector  (CDP :9222 →        │                  per-trade / per-ticker
   (claude.ai)       chromium,           ▼                  caps, daily-loss halt,
-                    ~/.tv-profile)   kb.sqlite             PDT (margin only),
+                    snap profile)    kb.sqlite             PDT (margin only),
                    Schwab MCP        positions, theses,    settled cash (cash),
                     (options, when    events, orders,      venue MARKET_STATUS
                      connected)       stops, day_trades,   (mandatory)
@@ -66,8 +66,8 @@ allowed to touch real money, and where the results go.
  ─────────────────────────────────────────────────────────────────────────────
   Alpha Vantage ── MARKET_STATUS (venue clock), macro series, prices
   Webull ───────── quotes, fundamentals, positions, balances (margin only)
-  Google Drive ─── Kevin's Alpha Report inbox #2     inbox/ ── inbox #1 (local)
-  Google Calendar ─ catalyst dates                   lib/alpha.py ── ingest,
+  NAS folder ───── Alpha Report + other documents    lib/alpha.py ── ingest,
+  Google Calendar ─ catalyst dates                     (mounted, read-only)
   Gmail ─────────── Alpha Report email                 archive/alpha/, scoring
 
  BETWEEN CYCLES
@@ -115,7 +115,7 @@ skip the `systemd` step and see "Working from the Mac" below instead.
 
 - `git`, `python3` (3.10+), `node` (18+), and a Chromium-family browser
 - A Claude Code login. Some of the pieces below are **account-level
-  connectors** (Google Drive, Google Calendar, Webull, Alpha Vantage) rather
+  connectors** (Google Calendar, Webull, Alpha Vantage) rather
   than anything this repo installs — they belong to whichever `claude.ai`
   account you're signed into, not to this machine, and they carry over
   automatically to any computer signed into that same account.
@@ -129,7 +129,7 @@ cd ~/buffet-bot
 
 ### 2. Confirm the account-level connectors
 
-Google Drive (the second Alpha Report inbox), Google Calendar (catalyst
+Google Calendar (catalyst
 dates), Webull (quotes, fundamentals, positions, and `live_instruction`
 order confirmations), and Alpha Vantage (macro series, market-hours status)
 are all `claude.ai` account connectors. There is nothing to install or copy
@@ -143,7 +143,6 @@ claude mcp list
 You want to see, connected:
 
 ```
-claude.ai Google Drive
 claude.ai Google Calendar
 claude.ai Webull
 claude.ai Alpha Vantage MCP Server
@@ -181,17 +180,19 @@ headless on a Linux server. Log in once, interactively (this step can't be
 scripted):
 
 ```bash
-mkdir -p ~/.tv-profile
-which chromium chromium-browser   # confirm the binary name on your distro
-chromium --remote-debugging-port=9222 --remote-allow-origins=* \
-  --user-data-dir=~/.tv-profile --no-first-run --no-default-browser-check \
+# Ubuntu's Chromium is a snap, which may not write to hidden folders in
+# $HOME, so the profile lives under ~/snap/chromium/common.
+mkdir -p ~/snap/chromium/common/tv-profile
+/snap/bin/chromium --remote-debugging-port=9222 --remote-allow-origins=* \
+  --user-data-dir=$HOME/snap/chromium/common/tv-profile --no-first-run --no-default-browser-check \
   https://www.tradingview.com/chart/
 ```
 
 Log into TradingView in that window so the chart loads your saved layout and
 any levels you've drawn. Once logged in, close this manual instance —
 `systemd/tradingview-cdp.service` (step 8) reuses the same profile
-(`~/.tv-profile`) and stays logged in from here on.
+(`~/snap/chromium/common/tv-profile`), runs it headless, and stays logged in
+from here on.
 
 Verify: `cd ~/mcp/tradingview-mcp && npm run tv -- status` should report
 `cdp_connected: true`.
@@ -368,6 +369,9 @@ wrong-looking token instead of a silent one.
 
 Edit `config.json`:
 
+- `alpha_inbox` — the folder where the NAS share is mounted (default
+  `/mnt/buffet-inbox`). See "Mount the NAS inbox" in `systemd/INSTALL.md`.
+  `python3 lib/alpha.py scan` should list your files.
 - `telegram_chat_id` — same value as `.env`
 - `account_id` — your Webull account id, if you have one to hand. Nothing
   in `lib/` reads this yet, so it's safe to leave the placeholder until you
@@ -400,16 +404,16 @@ chmod +x run-cycle.sh
 ```
 
 Git preserves the executable bit on a normal clone, but a zip download or
-some Windows checkouts can lose it. If `./run-cycle.sh premarket` fails with
+some Windows checkouts can lose it. If `./run-cycle.sh morning` fails with
 "Permission denied," this is why.
 
 ### 8. Try a cycle by hand
 
 ```bash
-./run-cycle.sh premarket
+./run-cycle.sh morning
 ```
 
-Watch it in `logs/$(date -u +%Y-%m-%d)_premarket.jsonl`. On a first run,
+Watch it in `logs/$(date -u +%Y-%m-%d)_morning.jsonl`. On a first run,
 expect Schwab (not built) and Webull's `live_direct` order execution (not
 built — see below) to show up as gaps in the report, not failures of
 anything you just set up. Telegram, TradingView, and the Google/Alpha
@@ -424,9 +428,10 @@ mkdir -p ~/.config/systemd/user
 cp systemd/* ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now tradingview-cdp.service
-systemctl --user enable --now buffet-bot-premarket.timer
-systemctl --user enable --now buffet-bot-alpha.timer
-systemctl --user enable --now buffet-bot-postclose.timer
+systemctl --user enable --now buffet-bot-morning.timer
+systemctl --user enable --now buffet-bot-preclose.timer
+systemctl --user enable --now buffet-bot-watch.timer
+systemctl --user enable --now buffet-bot-chat.service
 loginctl enable-linger $USER   # user services otherwise die at logout
 ```
 
@@ -487,7 +492,6 @@ lib/
   risk.py          risk engine: deterministic pre-trade checks
   schemas.py       inter-agent handoff schemas + validator
   alpha.py         Alpha Report intake, archiving, call scoring
-inbox/           drop Kevin's Alpha Report here
 archive/alpha/   ingested reports, kept
 charts/          TradingView captures
 exports/         markdown mirror of the knowledge base
@@ -500,10 +504,10 @@ DASHBOARD.md     where reports are published and in what shape
 ## Running a cycle by hand
 
 ```bash
-./run-cycle.sh premarket    # or alpha-check, or postclose
+./run-cycle.sh morning      # or preclose
 ```
 
-or, in an interactive Claude Code session in this folder: "Run the pre-market
+or, in an interactive Claude Code session in this folder: "Run the morning
 cycle." The orchestrator procedure is identical to the scheduled path -- the
 schedule is just a clock.
 
@@ -516,7 +520,7 @@ in headless mode on millie, driven by systemd timers:
 
     cycles/*.md          the prompt for each cycle
     run-cycle.sh         wraps `claude -p` with the right flags
-    systemd/             three timers + the chromium CDP service
+    systemd/             two cycle timers, the stop watcher, chat, chromium
     .mcp.json            the local MCP servers (TradingView, Telegram, Schwab)
     .claude/agents/      the four subagents, with tool access enforced
 
@@ -532,7 +536,7 @@ Same for the Knowledge Base Agent, which has no market data tools at all.
 
 **Daylight saving stops being a problem.** The old host's scheduler ran on
 UTC cron, so the cycles drifted an hour every March and November and had to
-be moved by hand. `OnCalendar=Mon-Fri 07:00:00 America/New_York` tracks the
+be moved by hand. `OnCalendar=Mon-Fri 10:00:00 America/New_York` tracks the
 zone itself.
 
 ## Where things run
@@ -542,7 +546,7 @@ the cycle's prompt, in this folder, over the local filesystem. There is no
 cloud container, no staging step, and no second machine in the loop --
 `kb.sqlite` is read and written right here and committed with a plain `git
 commit`. TradingView, Telegram, and (once it exists) Schwab run as local MCP
-servers on millie; Google Drive, Google Calendar, Webull, and Alpha Vantage
+servers on millie; Google Calendar, Webull, and Alpha Vantage
 are `claude.ai` account-level connectors that need no local server at all
 (see DATA-SOURCES.md). One machine, one path, nothing to keep in sync.
 
@@ -550,16 +554,12 @@ are `claude.ai` account-level connectors that need no local server at all
 
 | Cycle | Time (America/New_York) | What it does |
 |---|---|---|
-| `premarket` | 7:00am, weekdays | Full report: charts, news, positions, catalysts |
-| `alpha-check` | 9:10am, weekdays | Checks for Kevin's Alpha Report and ingests/scores it if one has arrived |
-| `postclose` | 4:30pm, weekdays | End-of-day recap |
+| `morning` | 10:00am, weekdays | Catches up on yesterday's late fills, reads the Alpha Report, trades, then sends the full report: charts, news, positions, catalysts. Trades |
+| `preclose` | 3:30pm, weekdays | Trades (no options expiring that day), then reconciles the day, scores Kevin's calls, staleness scan |
 
-All three run on millie via `systemctl --user list-timers 'buffet-bot*'`.
-`alpha-check` is 10 minutes after 9:00am deliberately -- Kevin's report
-usually lands by 9:00, so checking exactly on the hour risks catching it a
-minute early on a slow day; the buffer trades a few minutes of latency for
-not missing it. Adjust `systemd/buffet-bot-alpha.timer`'s `OnCalendar` if you
-want it tighter.
+`systemctl --user list-timers 'buffet-bot*'` shows them. Until 15 Dec 2026 there
+were four cycles (7:00, 9:10, 10:00 and 4:30). Kevin's report lands around 9:00, so
+the bot now first reads it an hour later. For an earlier read, text the bot.
 
 **Daylight saving:** the scheduler works in UTC underneath, so these shift by
 an hour when US clocks change on 1 November 2026 -- `systemd`'s
@@ -571,7 +571,7 @@ by hand, unlike the old host's UTC cron.
 ```bash
 python3 lib/kb.py stale                     # what is out of date
 python3 lib/kb.py query --sql "SELECT ..."  # read-only; rejects writes
-python3 lib/alpha.py scan                   # unprocessed reports in inbox/
+python3 lib/alpha.py scan                   # new files in the NAS inbox
 python3 lib/alpha.py record                 # Kevin's running hit rate
 python3 lib/risk.py '<proposal>' '<account>'  # exit 0 = approved
 ```

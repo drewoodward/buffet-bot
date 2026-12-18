@@ -39,6 +39,8 @@
   "telegram_chat_id": "YOUR_TELEGRAM_CHAT_ID",
   "timezone": "America/New_York",
   "publish_dir": "/srv/buffet-bot",
+  "alpha_inbox": "/mnt/buffet-inbox",
+  "_alpha_inbox_note": "Folder on the NAS where Andre drops the Alpha Report and other documents. Only read, never written. lib/alpha.py refuses to scan it when the NAS isn't mounted, because an unmounted share looks like an empty folder. Set alpha_inbox_require_mount to false only for testing against a local folder.",
   "options_source": "schwab",
   "_options_source_note": "schwab | none. Enables the Technical Analyst's options section.",
   "live_direct": {

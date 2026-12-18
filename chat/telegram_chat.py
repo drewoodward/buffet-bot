@@ -48,7 +48,7 @@ ALLOWED_TOOLS = ",".join([
     "Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch",
     "Agent", "ToolSearch", "mcp__tradingview__*", "mcp__schwab__*",
     "mcp__claude_ai_Webull__*", "mcp__webull__*",
-    "mcp__claude_ai_Google_Drive__*", "mcp__claude_ai_Google_Calendar__*",
+    "mcp__claude_ai_Google_Calendar__*",
     "mcp__claude_ai_Alpha_Vantage_MCP_Server__*",
 ])
 

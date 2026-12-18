@@ -3,13 +3,13 @@
     "tradingview": {
       "command": "node",
       "args": [
-        "/home/millie/mcp/tradingview-mcp/src/server.js"
+        "${HOME}/mcp/tradingview-mcp/src/server.js"
       ]
     },
     "telegram": {
-      "command": "python3",
+      "command": "${HOME}/mcp/telegram-mcp/venv/bin/python3",
       "args": [
-        "/home/millie/mcp/telegram-mcp/telegram_mcp.py"
+        "${HOME}/mcp/telegram-mcp/telegram_mcp.py"
       ],
       "env": {
         "TELEGRAM_BOT_TOKEN": "${TELEGRAM_BOT_TOKEN}",
@@ -17,9 +17,9 @@
       }
     },
     "schwab": {
-      "command": "/home/millie/mcp/schwab-mcp/venv/bin/python3",
+      "command": "${HOME}/mcp/schwab-mcp/venv/bin/python3",
       "args": [
-        "/home/millie/mcp/schwab-mcp/server.py"
+        "${HOME}/mcp/schwab-mcp/server.py"
       ],
       "env": {
         "SCHWAB_APP_KEY": "${SCHWAB_APP_KEY}",
@@ -27,9 +27,9 @@
       }
     },
     "webull": {
-      "command": "/home/millie/mcp/webull-mcp/venv/bin/python3",
+      "command": "${HOME}/mcp/webull-mcp/venv/bin/python3",
       "args": [
-        "/home/millie/mcp/webull-mcp/webull_mcp.py"
+        "${HOME}/mcp/webull-mcp/webull_mcp.py"
       ],
       "env": {
         "WEBULL_APP_KEY": "${WEBULL_APP_KEY}",

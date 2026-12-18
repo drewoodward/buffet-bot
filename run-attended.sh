@@ -2,7 +2,7 @@
 # buffet bot — run one cycle WITH YOU PRESENT, the only context that ever
 # grants mcp__webull__* (real order placement via live_direct).
 #
-#   ./run-attended.sh premarket | intraday | alpha-check | postclose
+#   ./run-attended.sh morning | preclose
 #
 # This is a near-copy of run-cycle.sh with exactly one difference: the
 # allowedTools list below. Every scheduled cycle runs through run-cycle.sh,
@@ -19,7 +19,7 @@
 # by itself skip either gate.
 set -euo pipefail
 
-PHASE="${1:?usage: run-attended.sh premarket|intraday|alpha-check|postclose}"
+PHASE="${1:?usage: run-attended.sh morning|preclose}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
@@ -38,7 +38,7 @@ claude -p "$(cat "cycles/$PHASE.md")" \
   --mcp-config .mcp.json \
   --permission-mode acceptEdits \
   --permission-prompts none \
-  --allowedTools "Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent,ToolSearch,mcp__tradingview__*,mcp__telegram__*,mcp__schwab__*,mcp__claude_ai_Webull__*,mcp__claude_ai_Google_Drive__*,mcp__claude_ai_Google_Calendar__*,mcp__claude_ai_Alpha_Vantage_MCP_Server__*,mcp__webull__*" \
+  --allowedTools "Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent,ToolSearch,mcp__tradingview__*,mcp__telegram__*,mcp__schwab__*,mcp__claude_ai_Webull__*,mcp__claude_ai_Google_Calendar__*,mcp__claude_ai_Alpha_Vantage_MCP_Server__*,mcp__webull__*" \
   --output-format json \
   >> "$LOG" 2>&1
 

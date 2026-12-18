@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # buffet bot — run one cycle headlessly.
-#   ./run-cycle.sh premarket | intraday | alpha-check | postclose
+#   ./run-cycle.sh morning | preclose
 set -euo pipefail
 
-PHASE="${1:?usage: run-cycle.sh premarket|intraday|alpha-check|postclose}"
+PHASE="${1:?usage: run-cycle.sh morning|preclose}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
@@ -30,7 +30,7 @@ claude -p "$(cat "cycles/$PHASE.md")" \
   --mcp-config .mcp.json \
   --permission-mode acceptEdits \
   --permission-prompts none \
-  --allowedTools "Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent,ToolSearch,mcp__tradingview__*,mcp__telegram__*,mcp__schwab__*,mcp__claude_ai_Webull__*,mcp__webull__*,mcp__claude_ai_Google_Drive__*,mcp__claude_ai_Google_Calendar__*,mcp__claude_ai_Alpha_Vantage_MCP_Server__*" \
+  --allowedTools "Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Agent,ToolSearch,mcp__tradingview__*,mcp__telegram__*,mcp__schwab__*,mcp__claude_ai_Webull__*,mcp__webull__*,mcp__claude_ai_Google_Calendar__*,mcp__claude_ai_Alpha_Vantage_MCP_Server__*" \
   --output-format json \
   >> "$LOG" 2>&1
 

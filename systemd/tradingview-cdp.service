@@ -1,12 +1,21 @@
 [Unit]
 Description=TradingView chart with CDP debug port for buffet bot
-After=graphical-session.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/chromium-browser \
+# Headless, so it runs with nobody logged in to a desktop (on millie a run
+# with no display crashed the browser and left the analyst blind, 20 Nov).
+# The profile lives under ~/snap/chromium/common because snap Chromium may not
+# write to hidden folders in $HOME such as ~/.tv-profile. Log in to
+# TradingView once with a visible window on this same profile; see README
+# step 3.
+ExecStart=/snap/bin/chromium \
+  --headless=new \
+  --window-size=1920,1080 \
   --remote-debugging-port=9222 \
   --remote-allow-origins=* \
-  --user-data-dir=%h/.tv-profile \
+  --user-data-dir=%h/snap/chromium/common/tv-profile \
   --no-first-run --no-default-browser-check \
   --disable-features=Translate,MediaRouter \
   https://www.tradingview.com/chart/Lqza3vpj/

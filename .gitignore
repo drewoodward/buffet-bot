@@ -17,8 +17,6 @@ archive/
 charts/
 exports/
 logs/
-inbox/*
-!inbox/PUT-ALPHA-REPORTS-HERE.txt
 
 __pycache__/
 *.pyc
@@ -26,3 +24,6 @@ __pycache__/
 chat/state.json
 chat/state.json.tmp
 chat/pending.json
+
+# Webull SDK writes this to its working directory
+webull_trade_sdk.log

@@ -14,7 +14,7 @@ This routing is not arbitrary. It was rebuilt after testing every connector on
 | Firecrawl | **Free MCP tier, already rate limited** | Not used |
 | WebSearch (built-in) | Working | Primary news source |
 | Telegram | Bot @finbud_buffet_bot resolves to "Woody" | Alert channel, text only, ~300 char |
-| Google Drive | claude.ai account connector, no local setup needed | Second Alpha Report inbox, orchestrator-only |
+| NAS folder | Mounted on the host, path in `config.json -> alpha_inbox` | The Alpha Report inbox, orchestrator-only |
 | Google Calendar | claude.ai account connector, no local setup needed | Catalyst dates, orchestrator-only |
 
 ## Routing
@@ -27,7 +27,7 @@ Free, local, no quota. This is why the Technical Analyst never touches Alpha Van
 `mcp__claude_ai_Webull__*`: `get_stock_snapshot` (supports up to 100 symbols in
 one call, and extended-hours flags for the pre-market cycle), `get_account_list`,
 `get_account_positions`, `get_account_balance`. This is the same kind of
-account-level `claude.ai` connector as Drive and Calendar -- there is no local
+account-level `claude.ai` connector as Calendar -- there is no local
 `webull-mcp` server to set up or copy from mochi for any of this, and there
 never was; the read side of "Webull" has always been this connector, on
 mochi and on millie alike.
@@ -50,17 +50,18 @@ auth models). Don't conflate the three -- a working connector for reads and
 `live_direct` existing says nothing about whether it's been pointed at
 production yet (`WEBULL_ENV` defaults to `sandbox`; see CLAUDE.md).
 
-**Second Alpha Report inbox** -> Google Drive, folder "Alpha Reports — trading
-agent inbox" (id `1e0hVEcc4TUv95SXd2uqldLbNjELbnqWW`), via
-`mcp__claude_ai_Google_Drive__search_files` / `download_file_content`. This is
-a `claude.ai`-account-level connector, not a local MCP server like TradingView
-or Telegram -- it needs no OAuth setup on millie and travels with the account
-to any machine. The orchestrator checks it directly in step 2b; no subagent
-touches Drive. See `agents/orchestrator.md`.
+**Alpha Report inbox** -> a folder on Andre's NAS, mounted on the host. The path
+is `config.json -> alpha_inbox`, read through `lib/alpha.py scan` / `ingest`. It
+replaced the Google Drive folder and the local `inbox/` on 15 Dec 2026, and the
+Drive connector is no longer granted to any cycle. The bot only reads it, so mount
+it read-only. `scan` fails loudly when the share isn't mounted, because an unmounted
+folder looks empty and would otherwise pass for "no report today". PDFs need
+`pdftotext` (`poppler-utils`). The orchestrator checks it in step 2b; no subagent
+touches it.
 
 **Catalyst dates** -> Google Calendar, primary calendar `drewoodward@gmail.com`
-(America/New_York), via `mcp__claude_ai_Google_Calendar__*`. Same
-account-level connector as Drive, same reason it needs nothing local. Written
+(America/New_York), via `mcp__claude_ai_Google_Calendar__*`. This is a
+`claude.ai` account-level connector, so it needs nothing local. Written
 by the orchestrator ONLY, in step 8b, after the Knowledge Base Agent has
 recorded the catalyst -- never by the News Agent directly, even though News is
 what spots the date. That keeps the one-writer boundary intact: subagents stay

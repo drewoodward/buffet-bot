@@ -27,8 +27,8 @@ ArtifactData  action:"set"
 
 ```jsonc
 {
-  "cycle_id": "premarket-2026-09-18T11:06:00Z",
-  "phase": "premarket",              // or "postclose", "alpha", "manual"
+  "cycle_id": "morning-2026-12-16T15:00:00Z",
+  "phase": "morning",                // or "preclose", "manual"
   "generated_at": "<ISO 8601 UTC>",  // drives the freshness bar -- must be real
   "execution_mode": "paper",
 

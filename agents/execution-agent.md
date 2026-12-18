@@ -32,8 +32,8 @@ property of the toolset.
 
 `live_direct` moves that from **can't** to **won't**: a config value and these
 instructions become the only thing between a scheduled cycle and a real order.
-Three cycles a day run unattended with automatic approval, because otherwise
-they would stall at 7am waiting for a click nobody makes.
+Two cycles a day run unattended with automatic approval, because otherwise
+they would stall at 10am waiting for a click nobody makes.
 
 So `live_direct` carries two extra gates, both on by default:
 

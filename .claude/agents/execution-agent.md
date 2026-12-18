@@ -51,8 +51,8 @@ property of the toolset.
 
 `live_direct` moves that from **can't** to **won't**: a config value and these
 instructions become the only thing between a scheduled cycle and a real order.
-Three cycles a day run unattended with automatic approval, because otherwise
-they would stall at 7am waiting for a click nobody makes.
+Two cycles a day run unattended with automatic approval, because otherwise
+they would stall at 10am waiting for a click nobody makes.
 
 So `live_direct` carries two extra gates, both on by default:
 
@@ -97,7 +97,8 @@ Only after `lib/risk.py` approves. Every entry carries its stop.
      premium stop in the proposal.
   5. Build the OPTION TradeProposal (`option_type`, `strike`, `expiry`,
      whole-contract `quantity`) and run it through `lib/risk.py` like any
-     other.
+     other, with the cycle's `phase` in the account payload. In the 15:30
+     preclose cycle never pick a same-day expiry: risk.py rejects it.
   If `get_option_quote` fails (production needs a Webull market-data
   subscription), do not guess a premium: report the option trade as
   unpriced, with the reason.

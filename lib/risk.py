@@ -224,6 +224,15 @@ def evaluate(proposal, account):
             "option_expiry", exp >= today,
             f"expiry {exp or '(missing)'} against today {today}"
             + (" -- same-day expiry; lib/trail.py sells it by 15:40 ET" if exp == today else "")))
+        # The 15:30 preclose cycle may trade, but not a same-day expiry: the
+        # stop watcher closes those at 15:40, ten minutes after entry. The
+        # phase comes from the account payload, not the clock (see
+        # market_open_now for why the clock is not trusted).
+        if is_entry and str(account.get("phase") or "").strip().lower() == "preclose":
+            checks.append(_check(
+                "no_same_day_option_preclose", exp != today,
+                f"expiry {exp or '(missing)'}: the 15:30 cycle opens no same-day options"
+                if exp == today else f"expiry {exp} is not today"))
     elif proposal["quantity"] != int(proposal["quantity"]):
         checks.append(_check(
             "fractional_minimum", n >= 5.0,
