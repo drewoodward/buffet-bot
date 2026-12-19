@@ -11,12 +11,17 @@ dropped without a reply, so a stranger who finds the bot gets nothing.
 The conversation carries over between messages (--resume). /new starts a
 fresh one, and so does six hours of silence.
 
+/live and /paper switch execution_mode (chat/mode.py). They are handled on the
+polling thread, so /paper works at once even while Claude is busy with an
+earlier message.
+
 Run as systemd/buffet-bot-chat.service. Nothing else may call getUpdates on
 this bot token: Telegram hands each update to only one poller.
 """
 
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -26,6 +31,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
+
+from mode import ModeSwitch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAT_DIR = os.path.join(ROOT, "chat")
@@ -53,6 +60,7 @@ ALLOWED_TOOLS = ",".join([
 ])
 
 http = httpx.Client(timeout=70)
+state_lock = threading.Lock()  # the poller and the worker both save state
 
 
 def log(msg):
@@ -98,9 +106,10 @@ def load_state():
 
 def save_state(state):
     tmp = STATE_PATH + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f, indent=2)
-    os.replace(tmp, STATE_PATH)
+    with state_lock:
+        with open(tmp, "w") as f:
+            json.dump(dict(state), f, indent=2)
+        os.replace(tmp, STATE_PATH)
 
 
 def keep_typing(stop):
@@ -168,7 +177,8 @@ def handle(msg, state):
         return
     if text.lower() == "/start":
         send_text("buffet bot here. Ask me anything about the market or the "
-                  "account, or text an order. /new starts a fresh conversation.")
+                  "account, or text an order. /new starts a fresh conversation. "
+                  "/paper stops real orders, /live turns them on.")
         return
 
     session_id = state.get("session_id")
@@ -198,8 +208,25 @@ def handle(msg, state):
     deliver(reply)
 
 
+def work(inbox, state):
+    """Answer queued messages one at a time, in order."""
+    while True:
+        msg = inbox.get()
+        try:
+            handle(msg, state)
+        except Exception as e:
+            log(f"handle failed: {e}")
+            try:
+                send_text(f"Something broke handling that: {e}")
+            except Exception:
+                pass
+
+
 def main():
     state = load_state()
+    switch = ModeSwitch()
+    inbox = queue.Queue()
+    threading.Thread(target=work, args=(inbox, state), daemon=True).start()
     log(f"listening for chat {CHAT_ID}")
     while True:
         try:
@@ -220,13 +247,18 @@ def main():
             if msg["chat"]["id"] != CHAT_ID or msg.get("from", {}).get("id") != CHAT_ID:
                 log(f"ignored message from chat {msg['chat']['id']}")
                 continue
-            log(f"msg: {(msg.get('text') or '')[:80]!r}")
             try:
-                handle(msg, state)
+                reply = switch.handle(msg.get("text") or "", msg["date"])
+                if reply is None:
+                    log(f"msg: {(msg.get('text') or '')[:80]!r}")
+                    inbox.put(msg)
+                else:
+                    log(f"mode command: {reply.splitlines()[0]}")
+                    send_text(reply)
             except Exception as e:
-                log(f"handle failed: {e}")
+                log(f"mode command failed: {e}")
                 try:
-                    send_text(f"Something broke handling that: {e}")
+                    send_text(f"That command failed: {e}. Check the mode before trading.")
                 except Exception:
                     pass
 

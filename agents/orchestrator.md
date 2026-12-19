@@ -75,6 +75,13 @@ it with the local Webull tools: `mcp__webull__get_positions(account="cash")` and
 `mcp__webull__get_account(account="cash")`, then
 `kb.py sync-positions --json '{"account": "cash", "positions": [...]}'`.
 
+**Hands off NVDA.** Andre bought 2 NVDA shares himself and manages them by hand
+(19 Dec 2026). Sync and report the position, and count it in account value and
+risk. Do not propose selling or adding to it, do not `stop-open` it, and do not
+flag its missing stop or thesis. This overrides the cycle files' "no row in
+`stops`" check. It ends when he says so or the position is closed; an order he
+texts himself is always his call.
+
 If Webull is down, say so loudly and stop: without the real portfolio you do not
 know what you hold, and every downstream judgement would be about the wrong
 account. This is the one failure that halts a cycle rather than degrading it.

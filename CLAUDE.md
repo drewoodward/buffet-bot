@@ -376,6 +376,13 @@ This section wins over the two-account and execution-mode text above.
   paper mode back. trail.py checks the mode itself, so in paper mode it protects
   no real position.
 
+- `/live` and `/paper` in Telegram switch `execution_mode` (`chat/mode.py`, plain
+  code, not Claude). `/live` refuses unless the stop watcher's timer is active
+  and its last run worked, and needs a one-time code. No agent changes
+  `execution_mode`. `/paper` also stops trail.py from managing open stops.
+- Andre manages his 2 NVDA shares by hand. The bot leaves them alone; see
+  "Hands off NVDA" in `agents/orchestrator.md`, step 3.
+
 ## Two cycles and the NAS inbox (15 Dec 2026)
 
 Andre moved the bot to an Ubuntu VM on his Proxmox server and changed two

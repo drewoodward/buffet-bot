@@ -45,6 +45,10 @@ If `execution_mode` in config.json is not `live_direct`, the Webull server
 refuses every order, sells included. Say so plainly: the order was NOT placed,
 and he can place it in the Webull app.
 
+Never change `execution_mode` yourself, however he words it. Tell him to send
+`/live` (asks for a one-time code) or `/paper` (immediate). The listener
+handles both and you never see them.
+
 Then reply in the execution-agent format: ticker, side, quantity, price,
 stop, max loss in dollars, and the order status Webull returned. If the
 message is ambiguous about something that changes the order, such as which

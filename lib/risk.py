@@ -253,9 +253,11 @@ def evaluate(proposal, account):
     checks.append(_check("pdt", pdt_ok, pdt_detail, day_trades_used=dt_count, would_be_day_trade=is_dt))
 
     # 7. Duplicate of an order already working.
+    # Paper proposals aren't working orders, so they don't count outside paper.
     dup = conn.execute(
         "SELECT COUNT(*) c FROM orders WHERE ticker=? AND side=? AND account=?"
-        " AND status IN ('proposed','awaiting_confirm')",
+        " AND status IN ('proposed','awaiting_confirm')"
+        + ("" if cfg.get("execution_mode") == "paper" else " AND mode != 'paper'"),
         (proposal["ticker"], proposal["side"], account_name)).fetchone()["c"]
     checks.append(_check("no_duplicate", dup == 0,
                          f"{dup} open {proposal['side']} order(s) already working on {proposal['ticker']}"
