@@ -22,10 +22,8 @@ LOG="logs/$(date -u +%Y-%m-%d)_${PHASE}.jsonl"
 # prompt is denied and the run continues rather than hanging until timeout.
 # Requires Claude Code 2.1.259+.
 #
-# mcp__webull__* (the live_direct server, which really places orders) is
-# granted here since 30 Sep 2026: Andre chose fully autonomous trading on
-# 29 Sep 2026 (GO-LIVE-PLAN.md). Before that it was only in run-attended.sh,
-# so scheduled cycles had no tool that could place a live order.
+# mcp__webull__* places real orders, but only when config.json says
+# live_direct: the server refuses in any other mode.
 claude -p "$(cat "cycles/$PHASE.md")" \
   --mcp-config .mcp.json \
   --permission-mode acceptEdits \

@@ -315,7 +315,7 @@ is a deliberate decision by Andre, never a convenience.
 `mcp__webull__*` is never granted in `run-cycle.sh` — the three scheduled
 cycles literally have no tool that can place a live order, matching how
 `paper`/`live_instruction` already can't. It is granted in exactly one place,
-`run-attended.sh`, which no systemd unit references; running it by hand *is*
+`run-attended.sh` (since deleted), which no systemd unit references; running it by hand *is*
 what "attended" means. Do not add `mcp__webull__*` anywhere else, standing
 allow or otherwise — that would turn "can't" back into "won't," which is the
 one thing this whole design exists to avoid.

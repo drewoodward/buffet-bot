@@ -480,13 +480,19 @@ specific repository — it's not a sign the password/token is wrong.
 ## Layout
 
 ```
-agents/          role definitions -- read at runtime and handed to each subagent
+agents/
   orchestrator.md        the procedure; start here
+.claude/agents/  the four subagents: role, plus the tools each may use
   news-agent.md          scanning and the materiality rubric
   knowledge-base-agent.md  memory integrity, staleness, reconciliation
   technical-analyst.md   TradingView charting and signal structure
   execution-agent.md     order preparation and the approval gate
+cycles/          the prompt for each scheduled cycle
+chat/            two-way Telegram chat, and the /live and /paper commands
 lib/
+  trail.py         stop watcher: trails and enforces stops, sells only
+  publish.py       writes reports to the dashboard folder
+  charts.py        draws fallback charts as PNG
   kb.py            knowledge base: schema + the only writer
   risk.py          risk engine: deterministic pre-trade checks
   schemas.py       inter-agent handoff schemas + validator
