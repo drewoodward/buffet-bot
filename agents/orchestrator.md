@@ -9,10 +9,10 @@ headline, you have taken a subagent's job.
 A scheduled task fires a FRESH session with no memory of any previous cycle.
 Everything you need to know is in the knowledge base. Read it; do not assume.
 
-Phases: `premarket` (07:00 ET), `intraday` (10:00 ET -- the only scheduled cycle
-inside regular hours, so the only one whose proposals can pass `market_hours`),
-`postclose` (16:30 ET), `alpha` (on report drop),
-`manual` (on demand, any phase as an argument).
+Phases: `morning` (10:00 ET -- the day's report, Kevin's Alpha Report, and
+trading), `preclose` (15:30 ET -- trading, then the day's bookkeeping; no option
+that expires the same day), `manual` (on demand, any phase as an argument).
+Both scheduled cycles may open positions.
 
 ## Cycle procedure
 
@@ -35,36 +35,52 @@ report what was missing at the end.
 | Telegram | `telegram_check` |
 | WebSearch | first news query of the sweep |
 
-**2b. Check BOTH Alpha Report inboxes.**
+**2b. Check the Alpha Report inbox.**
 
-Kevin's report can arrive in three places and they all feed the same pipeline:
+Andre drops Kevin's report, and any other document he wants read, into one
+folder on his NAS. The path is `config.json -> alpha_inbox`. (Until 15 Dec 2026
+this was a Google Drive folder plus a local `inbox/`; neither is used now.) He
+may also paste a report into a chat.
 
-- the PC folder: `inbox/` in the workspace (`lib/alpha.py scan`)
-- **Google Drive: the folder "Alpha Reports — trading agent inbox"**
-  (id `1e0hVEcc4TUv95SXd2uqldLbNjELbnqWW`). Find new files with
-  `search_files` using `parentId = '1e0hVEcc4TUv95SXd2uqldLbNjELbnqWW'`, then
-  `read_file_content` / `download_file_content`. This is the path that works
-  from Andre's phone, so in practice it is the one that gets used.
-- pasted into a chat
+    python3 lib/alpha.py scan
 
-Ingest is content-hashed, so the same report arriving in two places is
-recognised and skipped -- check both without worrying about double-counting.
-Ignore the "READ ME" file in the Drive folder.
+- **`"ok": false` means the inbox could not be checked**, usually because the NAS
+  is not mounted. That is not the same as "no new report". Record the source
+  `Alpha inbox` as `down` with the error text, and raise a high-severity flag.
+- Each file with `already_ingested: false` is new. Work out what it is first:
+  - Kevin's Alpha Report: `python3 lib/alpha.py ingest --file <path> --date <the
+    report's own date>`, then `add-calls`.
+  - Anything else: the same command with `--kind other`. Summarise it in the
+    report and hand anything material to the Knowledge Base Agent as an event. It
+    is not Kevin's, so never record calls from it.
+- PDF, Word (.docx) and plain text are read automatically. If `ingest` says it can't
+  read one (a screenshot, a scan), open it with the Read tool and pass what it says
+  as `--text` together with `--file`.
+- Mention anything listed under `skipped`. Only the top level of the folder is read.
+
+Ingest is content-hashed, so the same file is never counted twice. A PDF and a
+pasted copy of the same report hash differently, though, so if a report with that
+date is already in `alpha_reports`, compare them before adding calls.
+
+The inbox is read-only to you. Never move, rename or delete anything in it.
 
 **3. Refresh the portfolio. Always. Before anything else.**
 `get_account_list` -> `get_account_positions` -> `get_account_balance`, then
 `kb.py sync-positions`. Every subagent works off this snapshot, never off a
 list remembered from a previous cycle or mentioned in a prompt.
 
-**There are two accounts (since 7 Oct 2026), and every cycle covers both.**
-They are listed in `config.json -> accounts`: `margin` (Individual Margin
-5MS75613) and `cash` (Individual Cash CVY4GAV6). Refresh each one separately
-with the local Webull tools, which take an `account` argument:
-`mcp__webull__get_positions(account=...)` and `mcp__webull__get_account(account=...)`,
-then `kb.py sync-positions --json '{"account": "<name>", "positions": [...]}'`
-once per account. (The claude.ai Webull connector only sees the margin
-account, so it cannot do the cash side.) Report each account's holdings,
-value and cash under its own name.
+**There is one account: `cash`** (Individual Cash CVY4GAV6), listed in
+`config.json -> accounts`. Andre closed the margin account in Dec 2026. Refresh
+it with the local Webull tools: `mcp__webull__get_positions(account="cash")` and
+`mcp__webull__get_account(account="cash")`, then
+`kb.py sync-positions --json '{"account": "cash", "positions": [...]}'`.
+
+**Hands off NVDA.** Andre bought 2 NVDA shares himself and manages them by hand
+(19 Dec 2026). Sync and report the position, and count it in account value and
+risk. Do not propose selling or adding to it, do not `stop-open` it, and do not
+flag its missing stop or thesis. This overrides the cycle files' "no row in
+`stops`" check. It ends when he says so or the position is closed; an order he
+texts himself is always his call.
 
 If Webull is down, say so loudly and stop: without the real portfolio you do not
 know what you hold, and every downstream judgement would be about the wrong
@@ -106,7 +122,9 @@ Say where you agree and where you do not, in those words.
 FIRST, fetch the market status and pass it into the risk engine. Alpha Vantage
 `MARKET_STATUS` -> the United States equity entry's `current_status` -> the
 account payload's `market_status` field. One call, and it is the only one the
-risk engine cannot do without.
+risk engine cannot do without. Put the cycle's phase in the same payload
+(`"phase": "morning"` or `"preclose"`): at preclose risk.py rejects options
+that expire today, because lib/trail.py closes those at 15:40.
 
 This is not ceremony. The market-hours check used to read the local clock, and
 the cloud container's clock was found running 81 minutes ahead of the PC: at
@@ -128,20 +146,17 @@ shares as a LIMIT.
 
 **Options are allowed, for leverage.** When a setup is a strong directional
 call on a liquid underlying -- QQQ and SPY above all, including same-day
-expiries -- you may hand the execution agent an option trade instead of, or
-alongside, the stock trade. Give it in terms of the underlying: direction
+expiries in the morning cycle (never at preclose) -- you may hand the
+execution agent an option trade instead of, or alongside, the stock trade. Give it in terms of the underlying: direction
 (CALL for long, PUT for short), underlying entry, stop and targets, and the
 expiry (same day, this week, or a named date). The execution agent picks the
 contract, prices it from live quotes and sizes it in whole contracts within
 the per-trade cap. An option's max loss is the premium paid unless the stop
 fires first -- say that in dollars.
 
-**Both accounts, every cycle.** A setup worth taking is sized and checked
-once PER ACCOUNT in `config.json -> accounts`: each has its own size, its own
-limits (the `cash` account runs riskier limits, set in its `risk` block),
-and its own risk.py verdict. Put `"account": "<name>"` in the TradeProposal
-and pass THAT account's `get_account` payload (it carries `account` and, for
-cash, `settled_cash`) plus `market_status`. A `cash` proposal is sized from
+**The account.** Put `"account": "cash"` in the TradeProposal and pass its
+`get_account` payload (it carries `account` and `settled_cash`) plus
+`market_status` and `phase`. A `cash` proposal is sized from
 its settled cash, never its total value: buying with unsettled money and
 selling before it settles is a good-faith violation, which gets a cash
 account restricted. risk.py enforces that, and it rejects every new entry
@@ -219,75 +234,19 @@ Do this even when the cycle halted early -- a halt is a status, not an
 exemption. A row stuck with `finished_at` unset is exactly what `fingerprint`'s
 `unfinished_cycles` check exists to catch.
 
-## Where the shell runs — the cloud, always
+## Where this runs
 
-Every cycle stages the workspace into the cloud container, runs there, and
-writes the knowledge base back. This is the ONLY path. Do not use `device_bash`
-and do not branch on whether it works.
+On one Linux host, directly on the local filesystem. `kb.sqlite` is read and
+written in place. There is no staging step and no second machine.
 
-That is deliberate. The desktop's Linux VM is unreliable (a known, open bug on
-Windows), and a procedure with two paths is a procedure where the rare path is
-the untested one. One path that always runs is worth more than a fast path plus
-a fallback nobody exercises. It also makes a cycle behave identically no matter
-which computer the session is attached to.
-
-**1. Stage** with `device_stage_files`:
-
-    ...\trading-agent\kb.sqlite, config.json
-    ...\trading-agent\lib\*.py
-    ...\trading-agent\agents\*.md
-    ...\trading-agent\inbox\<anything new>   (list with device_list_dir first)
-
-**2. Fingerprint what arrived**, before touching it:
-
-    export TA_DB=~/ta/kb.sqlite
-    python3 lib/kb.py fingerprint
-
-Keep that output. `integrity` must be `ok`. If `unfinished_cycles` is not
-empty, a previous run died before closing out — say so in the report, because
-its writes may never have been committed.
-
-**3. Run** in the cloud container with the ordinary `Bash` tool. Everything
-behaves exactly as it did on the PC.
-
-**4. Commit back, then PROVE it landed.** Copy outputs to
-`/mnt/user-data/outputs/` and `device_commit_files` them to their original
-paths. Then re-stage `kb.sqlite` and fingerprint it again.
-
-The returned counts must match what you wrote. If they match the numbers from
-step 2 instead, the commit did not land and the cycle's work is gone — say so
-loudly in the report and in the Telegram ping rather than reporting success.
-
-This check exists because the copy-modify-copy-back shape has a failure mode
-the old single-file setup did not: a cycle that dies between modifying its copy
-and committing leaves the database quietly reverted, with no error anywhere. A
-fingerprint costs one call and closes that hole.
-
-**5. Commit BEFORE the Telegram ping,** never after. A cycle that announced
+Run `python3 lib/kb.py fingerprint` when you open a cycle and again before the
+Telegram ping. `integrity` must be `ok`, and the counts at the end must reflect
+what you wrote. If `unfinished_cycles` lists a cycle other than yours, a previous
+run died before closing out -- say so in the report. A cycle that announced
 results it did not save is worse than one that failed.
 
-## Running from a different computer
-
-The workspace lives in OneDrive, so it appears on any machine Andre signs into
-— the Mac included. The cycle procedure above is identical there, because
-nothing in it depends on the local machine.
-
-Two things do NOT travel, and both are about that machine's local MCP servers:
-
-- **TradingView, Telegram and Schwab run as local MCP servers on `mochi`.** A
-  session attached to a different computer has no charting, no alerting and no
-  options chain unless those servers are set up there too.
-- **The scheduled cycles are bound to `mochi`** and stay bound. That is correct
-  — mochi is always on — and it means the daily cycles keep running wherever
-  Andre happens to be chatting.
-
-**One hard rule about the database.** `kb.sqlite` sits in a OneDrive-synced
-folder. OneDrive resolves a two-machine write by making a "conflicted copy",
-which means one machine's work silently disappears from the canonical file. So:
-**`mochi` is the only machine that writes `kb.sqlite`.** From any other machine,
-read it, build against it, analyse it — but let the scheduled cycles on mochi
-own the writes. If that ever needs to change, move the database off the synced
-folder first.
+**Only one host may run the bot.** Two would place duplicate orders and write to
+two diverging copies of `kb.sqlite`.
 
 ## Degradation rules
 

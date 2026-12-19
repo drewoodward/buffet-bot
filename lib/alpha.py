@@ -2,9 +2,15 @@
 """
 Alpha Report intake and scoring.
 
-Two entry paths, because Andre asked for both: a file dropped in inbox/, and
-text pasted into the chat. Both land in the same place through the same dedupe,
-so dropping the file AND pasting it does not double-count Kevin's calls.
+Two entry paths, because Andre asked for both: a file dropped in the NAS inbox
+(config.json `alpha_inbox`), and text pasted into the chat. Both land in the
+same place through the same dedupe, which compares exact content.
+
+The inbox is only ever read. Nothing here moves, renames or deletes a file in
+it, so the share can be mounted read-only.
+
+Other documents can be dropped there too. They are stored with kind 'other',
+and calls can't be attached to them, so they never touch Kevin's record.
 
 Parsing the report into structured alerts is the orchestrator's job -- that is
 judgement over prose and it changes with Kevin's writing style. This module owns
@@ -13,17 +19,23 @@ storage, deduplication, archiving and outcome scoring, which are mechanical.
 
 import argparse
 import hashlib
+import html
 import json
 import os
+import re
 import shutil
 import sqlite3
+import subprocess
 import sys
+import zipfile
 from datetime import datetime, timezone
+
+from kb import migrate_alpha_kind
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DB_PATH = os.environ.get("TA_DB", os.path.join(ROOT, "kb.sqlite"))
-INBOX = os.path.join(ROOT, "inbox")
+CONFIG_PATH = os.environ.get("TA_CONFIG", os.path.join(ROOT, "config.json"))
 ARCHIVE = os.path.join(ROOT, "archive", "alpha")
 
 
@@ -35,35 +47,124 @@ def connect():
     conn = sqlite3.connect(DB_PATH, timeout=20)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=TRUNCATE")
+    migrate_alpha_kind(conn)
     return conn
+
+
+class InboxError(Exception):
+    pass
+
+
+def list_inbox():
+    """(path, names) for the NAS inbox, or InboxError.
+
+    An unmounted share looks exactly like an empty folder. Reporting that as
+    "no new report" would lose Kevin's reports with no error anywhere, so a
+    path that isn't on a mounted filesystem is a failure here, not an empty
+    list."""
+    try:
+        with open(CONFIG_PATH) as f:
+            cfg = json.load(f)
+    except (OSError, ValueError) as e:
+        raise InboxError(f"cannot read {CONFIG_PATH}: {e}")
+    path = cfg.get("alpha_inbox")
+    if not path:
+        raise InboxError("alpha_inbox is not set in config.json")
+    path = os.path.realpath(path)
+    try:
+        names = sorted(os.listdir(path))  # also triggers an automount
+    except OSError as e:
+        raise InboxError(f"cannot read the inbox {path}: {e.strerror} -- is the NAS mounted?")
+    if cfg.get("alpha_inbox_require_mount", True):
+        mount = path
+        while not os.path.ismount(mount):
+            mount = os.path.dirname(mount)
+        if mount == "/":
+            raise InboxError(f"{path} exists but is a plain local folder -- the NAS is not mounted")
+    return path, names
+
+
+def is_junk(name):
+    """Files that computers and NAS boxes leave behind, not documents."""
+    return name.startswith((".", "~$", "@", "#")) or name.lower() in ("thumbs.db", "desktop.ini")
+
+
+def extract_text(path, raw):
+    """Plain text of a document, or ValueError saying what to do instead."""
+    ext = os.path.splitext(path)[1].lower()
+    by_hand = "open it with the Read tool and pass what it says as --text alongside --file"
+    if ext == ".pdf":
+        try:
+            r = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, timeout=60)
+        except FileNotFoundError:
+            raise ValueError(f"pdftotext is missing (apt install poppler-utils); or {by_hand}")
+        except subprocess.TimeoutExpired:
+            raise ValueError(f"pdftotext timed out; {by_hand}")
+        if r.returncode != 0:
+            raise ValueError(f"pdftotext failed: {r.stderr.decode(errors='replace').strip()[:200]}")
+        text = r.stdout.decode("utf-8", errors="replace")
+    elif ext == ".docx":
+        try:
+            with zipfile.ZipFile(path) as z:
+                if z.getinfo("word/document.xml").file_size > 50_000_000:
+                    raise ValueError("document is implausibly large")
+                xml = z.read("word/document.xml").decode("utf-8", errors="replace")
+        except (zipfile.BadZipFile, KeyError):
+            raise ValueError("not a readable .docx file")
+        text = "\n".join(
+            html.unescape("".join(re.findall(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", p)))
+            for p in xml.split("</w:p>"))
+    elif b"\0" in raw:
+        raise ValueError(f"no text reader for {ext or 'this file type'}; {by_hand}")
+    else:
+        text = raw.decode("utf-8", errors="replace")
+    if not text.strip():
+        raise ValueError(f"no text found in it (scanned image?); {by_hand}")
+    return text
 
 
 def cmd_scan(args):
     """List unprocessed files in the inbox. Does not parse them."""
-    if not os.path.isdir(INBOX):
-        print(json.dumps({"ok": True, "files": []}))
-        return
+    try:
+        inbox, names = list_inbox()
+    except InboxError as e:
+        print(json.dumps({"ok": False, "error": str(e),
+                          "note": "this is NOT 'no new report' -- the inbox could not be checked"}, indent=2))
+        sys.exit(1)
     conn = connect()
     seen = {r["sha256"] for r in conn.execute("SELECT sha256 FROM alpha_reports WHERE sha256 IS NOT NULL")}
-    out = []
-    for name in sorted(os.listdir(INBOX)):
-        path = os.path.join(INBOX, name)
-        if not os.path.isfile(path):
+    out, skipped = [], []
+    for name in names:
+        if is_junk(name):
             continue
-        with open(path, "rb") as f:
-            digest = hashlib.sha256(f.read()).hexdigest()
+        path = os.path.join(inbox, name)
+        if not os.path.isfile(path):
+            skipped.append({"name": name, "why": "a folder -- only the top level is read"})
+            continue
+        try:
+            with open(path, "rb") as f:
+                digest = hashlib.sha256(f.read()).hexdigest()
+        except OSError as e:
+            skipped.append({"name": name, "why": f"unreadable: {e.strerror}"})
+            continue
         out.append({"file": name, "path": path, "sha256": digest,
                     "already_ingested": digest in seen,
                     "bytes": os.path.getsize(path)})
-    print(json.dumps({"ok": True, "files": out}, indent=2))
+    print(json.dumps({"ok": True, "inbox": inbox, "files": out, "skipped": skipped}, indent=2))
 
 
 def cmd_ingest(args):
-    """Store a report. Accepts --file or --text. Idempotent on content hash."""
+    """Store a document. --file, --text, or both: with both, the file is what
+    gets hashed and archived and --text is its contents, for files that can't
+    be read as text here. Idempotent on content hash."""
     if args.file:
         with open(args.file, "rb") as f:
             raw = f.read()
-        text = raw.decode("utf-8", errors="replace")
+        try:
+            text = args.text or extract_text(args.file, raw)
+        except ValueError as e:
+            print(json.dumps({"ok": False, "error": f"{os.path.basename(args.file)}: {e}"}))
+            sys.exit(2)
         source_path = args.file
     elif args.text:
         text = args.text
@@ -85,19 +186,20 @@ def cmd_ingest(args):
 
     report_date = args.date or datetime.now(timezone.utc).date().isoformat()
     cur = conn.execute(
-        "INSERT INTO alpha_reports(report_date,received_at,source_path,raw_text,market_commentary,sha256)"
-        " VALUES(?,?,?,?,?,?)",
-        (report_date, now(), source_path, text, args.commentary, digest))
+        "INSERT INTO alpha_reports(report_date,received_at,source_path,raw_text,market_commentary,sha256,kind)"
+        " VALUES(?,?,?,?,?,?,?)",
+        (report_date, now(), source_path, text, args.commentary, digest, args.kind))
     conn.commit()
     report_id = cur.lastrowid
 
     archived = None
-    if args.file and os.path.isdir(ARCHIVE):
+    if args.file:
+        os.makedirs(ARCHIVE, exist_ok=True)
         base = f"{report_date}_{report_id}_{os.path.basename(args.file)}"
         archived = os.path.join(ARCHIVE, base)
-        shutil.copy2(args.file, archived)
+        shutil.copyfile(args.file, archived)
 
-    print(json.dumps({"ok": True, "duplicate": False, "report_id": report_id,
+    print(json.dumps({"ok": True, "duplicate": False, "report_id": report_id, "kind": args.kind,
                       "report_date": report_date, "archived_to": archived,
                       "chars": len(text)}, indent=2))
 
@@ -107,8 +209,13 @@ def cmd_add_calls(args):
     payload = json.loads(args.json)
     report_id = payload["report_id"]
     conn = connect()
-    if not conn.execute("SELECT 1 FROM alpha_reports WHERE id=?", (report_id,)).fetchone():
+    report = conn.execute("SELECT kind FROM alpha_reports WHERE id=?", (report_id,)).fetchone()
+    if not report:
         print(json.dumps({"ok": False, "error": f"no report with id {report_id}"}))
+        sys.exit(2)
+    if report["kind"] != "alpha":
+        print(json.dumps({"ok": False, "error": f"document {report_id} is not an Alpha Report; "
+                                                "its contents don't count toward Kevin's record"}))
         sys.exit(2)
     ids = []
     for c in payload["calls"]:
@@ -210,6 +317,8 @@ def main():
     i.add_argument("--text")
     i.add_argument("--date")
     i.add_argument("--commentary")
+    i.add_argument("--kind", choices=["alpha", "other"], default="alpha",
+                   help="'other' for anything that isn't Kevin's Alpha Report")
     i.set_defaults(func=cmd_ingest)
 
     for name, fn in [("add-calls", cmd_add_calls), ("score", cmd_score)]:

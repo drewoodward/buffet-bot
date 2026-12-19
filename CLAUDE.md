@@ -1,6 +1,6 @@
 # buffet bot
 
-A multi-agent trading analyst. Three cycles a day: it reads the market, reads
+A multi-agent trading analyst. Two cycles a day: it reads the market, reads
 Kevin's Alpha Report, forms an independent view, and reports. Execution is
 gated — see below.
 
@@ -91,7 +91,7 @@ are the design, not an oversight:
 
     ~/buffet-bot/          this repo
     ~/mcp/                 the MCP servers, one dir each
-    ~/.tv-profile          chromium profile holding the TradingView login
+    ~/snap/chromium/common/tv-profile   chromium profile holding the TradingView login
     /srv/buffet-bot/       the one-way publish directory (see DASHBOARD.md)
     /home/openclaw/        the OpenClaw dashboard, a SEPARATE Linux user
 
@@ -315,7 +315,7 @@ is a deliberate decision by Andre, never a convenience.
 `mcp__webull__*` is never granted in `run-cycle.sh` — the three scheduled
 cycles literally have no tool that can place a live order, matching how
 `paper`/`live_instruction` already can't. It is granted in exactly one place,
-`run-attended.sh`, which no systemd unit references; running it by hand *is*
+`run-attended.sh` (since deleted), which no systemd unit references; running it by hand *is*
 what "attended" means. Do not add `mcp__webull__*` anywhere else, standing
 allow or otherwise — that would turn "can't" back into "won't," which is the
 one thing this whole design exists to avoid.
@@ -361,6 +361,52 @@ shared one. The Open API ids are in `.env`: `WEBULL_ACCOUNT_ID` (margin) and
 - A cash account's balance has `buying_power` + `settled_cash`, not
   `day_buying_power` (confirmed 7 Oct 2026). Fractional orders, stops and
   option orders have not been tried on the cash account yet.
+
+## One account, and paper mode enforced (19 Dec 2026)
+
+This section wins over the two-account and execution-mode text above.
+
+- Andre closed the margin account. `cash` is the only entry in
+  `config.json -> accounts` and the default in kb.py, risk.py and the Webull
+  server. Old `margin` rows stay in the database as history.
+- `execution_mode` is `paper` for the first runs on the new VM. The Webull
+  server (`~/mcp/webull-mcp/webull_mcp.py`, outside this repo) refuses to place
+  or cancel production orders unless the mode is `live_direct`. Before this,
+  run-cycle.sh granted the order tools in every mode and only the prompts held
+  paper mode back. trail.py checks the mode itself, so in paper mode it protects
+  no real position.
+
+- `/live` and `/paper` in Telegram switch `execution_mode` (`chat/mode.py`, plain
+  code, not Claude). `/live` refuses unless the stop watcher's timer is active
+  and its last run worked, and needs a one-time code. No agent changes
+  `execution_mode`. `/paper` also stops trail.py from managing open stops.
+- Andre manages his 2 NVDA shares by hand. The bot leaves them alone; see
+  "Hands off NVDA" in `agents/orchestrator.md`, step 3.
+
+## Two cycles and the NAS inbox (15 Dec 2026)
+
+Andre moved the bot to an Ubuntu VM on his Proxmox server and changed two
+things. Where earlier sections describe the old schedule or Google Drive, this
+section wins.
+
+- **Schedule: `morning` (10:00 ET) and `preclose` (15:30 ET), nothing else.**
+  `morning` replaced premarket, alpha-check and intraday. `preclose` replaced
+  postclose and runs with the market still open. **Both are trading cycles**
+  (Andre, 18 Dec 2026), with one exception: `preclose` opens no option that
+  expires that day, because trail.py closes those at 15:40. risk.py enforces it
+  from `"phase": "preclose"` in the account payload.
+- **Fills after 15:30 are booked the next morning.** The stop watcher sells until
+  the close and shuts expiring options at 15:40, after `preclose` has run.
+  `morning` step 2 records those before any proposal, with `trade_date` set to the
+  day of the fill (`kb.py resolve-order`). Skip that and the pattern day trader
+  count is wrong.
+- **The inbox is a NAS folder** (`config.json -> alpha_inbox`). It replaced the
+  Drive folder and the local `inbox/`, and Drive is no longer in any
+  `--allowedTools`. `lib/alpha.py scan` returns `ok: false` when the share isn't
+  mounted. Don't soften that to an empty list: an unmounted folder looks the same
+  as "no report today".
+- **Other documents** go in the same folder and are ingested with `--kind other`.
+  Calls can't be attached to them, which keeps Kevin's record his.
 
 ## How Andre wants to be talked to
 

@@ -31,6 +31,8 @@ implementations. `config.json -> execution_mode` picks which.
 **`paper`.** The order is recorded in `orders` with `mode='paper'` and
 `status='proposed'`, then scored against real prices at horizon. Nothing leaves
 the machine. This is where a track record gets built while nothing is at stake.
+Do not call the `mcp__webull__*` order tools, and do not `stop-open` a paper
+entry. The Webull server refuses orders in this mode anyway.
 
 **`live_instruction`.** Webull's cloud connector:
 `place_stock_instruction` / `place_option_single_instruction` /
@@ -51,8 +53,8 @@ property of the toolset.
 
 `live_direct` moves that from **can't** to **won't**: a config value and these
 instructions become the only thing between a scheduled cycle and a real order.
-Three cycles a day run unattended with automatic approval, because otherwise
-they would stall at 7am waiting for a click nobody makes.
+Two cycles a day run unattended with automatic approval, because otherwise
+they would stall at 10am waiting for a click nobody makes.
 
 So `live_direct` carries two extra gates, both on by default:
 
@@ -97,14 +99,15 @@ Only after `lib/risk.py` approves. Every entry carries its stop.
      premium stop in the proposal.
   5. Build the OPTION TradeProposal (`option_type`, `strike`, `expiry`,
      whole-contract `quantity`) and run it through `lib/risk.py` like any
-     other.
+     other, with the cycle's `phase` in the account payload. In the 15:30
+     preclose cycle never pick a same-day expiry: risk.py rejects it.
   If `get_option_quote` fails (production needs a Webull market-data
   subscription), do not guess a premium: report the option trade as
   unpriced, with the reason.
 
 After ANY entry is placed, hand it to the stop watcher, in the same step:
 
-    python3 lib/kb.py stop-open --json '{"account": "margin"|"cash", "ticker": "...", "quantity": ...,
+    python3 lib/kb.py stop-open --json '{"account": "cash", "ticker": "...", "quantity": ...,
       "entry_price": <limit>, "stop_price": <stop>, "entry_ref": "...",
       "stop_ref": "..." | null, "fractional": true|false, "proposal_id": "...",
       "instrument": "EQUITY"|"OPTION", "option_type": ..., "strike": ...,
@@ -116,20 +119,12 @@ works (breakeven at +1R, then trailing), and sells same-day-expiry options at
 15:40 ET. Do not move or cancel a watched stop yourself. To exit a position
 early: `cancel_order` its stop first, then `sell_stock` / `sell_option`.
 
-## Two accounts (since 7 Oct 2026)
+## The account
 
-`config.json -> accounts` lists `margin` and `cash`. Every proposal names its
-account (`"account": "cash"`), and every step for it uses that account:
-
-- every `mcp__webull__*` call passes `account=<name>` (default `margin`), and
-  the broker refs it returns only exist on that account -- cancelling or
-  checking a cash order with the default account finds nothing;
-- `lib/risk.py` gets that account's `get_account(account=...)` payload;
-- `kb.py log-order` and `kb.py stop-open` carry `"account": "<name>"`, so
-  the stop watcher manages the stop on the right account.
-
-The cash account is held to SETTLED cash, which risk.py checks; the pattern
-day trader rule applies only to margin.
+There is one: `cash` (the margin account was closed in Dec 2026). Name it
+everywhere: `account="cash"` on every `mcp__webull__*` call, and
+`"account": "cash"` in the proposal, the risk.py payload, `kb.py log-order` and
+`kb.py stop-open`. Entries are held to SETTLED cash, which risk.py checks.
 
 ## Pre-trade checks
 

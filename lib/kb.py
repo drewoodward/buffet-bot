@@ -38,7 +38,17 @@ def connect():
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA synchronous=FULL")
     migrate_accounts(conn)
+    migrate_alpha_kind(conn)
     return conn
+
+
+def migrate_alpha_kind(conn):
+    """Add alpha_reports.kind (15 Dec 2026, when the inbox started taking
+    documents other than Kevin's report). Everything older is his. Idempotent."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(alpha_reports)")}
+    if cols and "kind" not in cols:
+        conn.execute("ALTER TABLE alpha_reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'alpha'")
+        conn.commit()
 
 
 def migrate_accounts(conn):
@@ -163,7 +173,8 @@ CREATE TABLE IF NOT EXISTS alpha_reports (
   source_path TEXT,
   raw_text TEXT NOT NULL,
   market_commentary TEXT,
-  sha256 TEXT UNIQUE
+  sha256 TEXT UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'alpha'
 );
 
 -- Kevin's calls, with outcome fields filled in at horizon. The only way to know
@@ -305,13 +316,13 @@ def cmd_init(args):
 def cmd_sync_positions(args):
     """Replace one account's position snapshot wholesale. Payload is either
     {"account": "cash", "positions": [...]} or, as before 7 Oct 2026, the bare
-    Webull positions array, which means the margin account. Only that
+    Webull positions array, which means the cash account. Only that
     account's rows are replaced."""
     payload = json.loads(args.json)
     if isinstance(payload, dict):
-        account, positions = payload.get("account", "margin"), payload.get("positions") or []
+        account, positions = payload.get("account", "cash"), payload.get("positions") or []
     else:
-        account, positions = "margin", payload
+        account, positions = "cash", payload
     conn = connect()
     ts = now()
     conn.execute("DELETE FROM positions WHERE account=?", (account,))
@@ -456,7 +467,7 @@ def cmd_log_order(args):
          json.dumps(p.get("targets")) if p.get("targets") is not None else None,
          _f(p.get("max_loss_dollars")), p.get("rationale"), p.get("proposal_id"),
          p["status"], p.get("reject_reason"), p.get("broker_ref"),
-         p.get("submitted_at") or now(), now(), p.get("account", "margin")),
+         p.get("submitted_at") or now(), now(), p.get("account", "cash")),
     )
     conn.commit()
     print(json.dumps({"ok": True, "id": cur.lastrowid}))
@@ -467,8 +478,12 @@ def cmd_resolve_order(args):
     landed. Matches by proposal_id (preferred) or broker_ref -- whichever the
     caller has on hand. is_day_trade is taken as given, not computed here:
     execution-agent decides whether the position opened the same day: this
-    command's job is to record that decision, not make it."""
+    command's job is to record that decision, not make it. Pass trade_date
+    (YYYY-MM-DD) when the fill happened on an earlier day than today: the
+    pattern day trader count goes by that date."""
     p = json.loads(args.json)
+    if p.get("trade_date"):
+        datetime.strptime(p["trade_date"], "%Y-%m-%d")
     conn = connect()
     where_col, where_val = (("proposal_id", p["proposal_id"]) if p.get("proposal_id")
                              else ("broker_ref", p.get("broker_ref")))
@@ -492,7 +507,7 @@ def cmd_resolve_order(args):
         row = conn.execute(f"SELECT id, ticker, account FROM orders WHERE {where_col}=?", (where_val,)).fetchone()
         conn.execute(
             "INSERT INTO day_trades(ticker,trade_date,order_id,created_at,account) VALUES(?,?,?,?,?)",
-            (row["ticker"], resolved_at[:10], row["id"], resolved_at, row["account"]),
+            (row["ticker"], p.get("trade_date") or resolved_at[:10], row["id"], resolved_at, row["account"]),
         )
     conn.commit()
     print(json.dumps({"ok": True, where_col: where_val, "status": p["status"]}))
@@ -520,10 +535,10 @@ def cmd_stop_open(args):
          p.get("expiry"), float(p["quantity"]), float(p["entry_price"]), float(p["stop_price"]),
          float(p["stop_price"]), float(p["entry_price"]), 1 if p.get("fractional") else 0,
          p.get("entry_ref"), p.get("stop_ref"), p.get("proposal_id"), "pending_fill", ts, ts,
-         p.get("account", "margin")),
+         p.get("account", "cash")),
     )
     conn.commit()
-    print(json.dumps({"ok": True, "id": cur.lastrowid, "key": key, "account": p.get("account", "margin")}))
+    print(json.dumps({"ok": True, "id": cur.lastrowid, "key": key, "account": p.get("account", "cash")}))
 
 
 def cmd_cycle_open(args):

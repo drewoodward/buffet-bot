@@ -1,0 +1,10 @@
+[Unit]
+Description=buffet bot — pre-close cycle, 3:30pm Eastern, weekdays
+
+[Timer]
+OnCalendar=Mon-Fri 15:30:00 America/New_York
+Persistent=false
+Unit=buffet-bot@preclose.service
+
+[Install]
+WantedBy=timers.target

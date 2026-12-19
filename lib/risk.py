@@ -134,7 +134,7 @@ def market_open_now(market_status=None):
 
 def evaluate(proposal, account):
     cfg = load_config()
-    account_name = proposal.get("account") or account.get("account") or "margin"
+    account_name = proposal.get("account") or account.get("account") or "cash"
     acct, r = account_settings(cfg, account_name)
     if acct is None:
         return {"proposal_id": proposal.get("proposal_id"), "ticker": proposal["ticker"], "account": account_name,
@@ -224,6 +224,15 @@ def evaluate(proposal, account):
             "option_expiry", exp >= today,
             f"expiry {exp or '(missing)'} against today {today}"
             + (" -- same-day expiry; lib/trail.py sells it by 15:40 ET" if exp == today else "")))
+        # The 15:30 preclose cycle may trade, but not a same-day expiry: the
+        # stop watcher closes those at 15:40, ten minutes after entry. The
+        # phase comes from the account payload, not the clock (see
+        # market_open_now for why the clock is not trusted).
+        if is_entry and str(account.get("phase") or "").strip().lower() == "preclose":
+            checks.append(_check(
+                "no_same_day_option_preclose", exp != today,
+                f"expiry {exp or '(missing)'}: the 15:30 cycle opens no same-day options"
+                if exp == today else f"expiry {exp} is not today"))
     elif proposal["quantity"] != int(proposal["quantity"]):
         checks.append(_check(
             "fractional_minimum", n >= 5.0,
@@ -244,9 +253,11 @@ def evaluate(proposal, account):
     checks.append(_check("pdt", pdt_ok, pdt_detail, day_trades_used=dt_count, would_be_day_trade=is_dt))
 
     # 7. Duplicate of an order already working.
+    # Paper proposals aren't working orders, so they don't count outside paper.
     dup = conn.execute(
         "SELECT COUNT(*) c FROM orders WHERE ticker=? AND side=? AND account=?"
-        " AND status IN ('proposed','awaiting_confirm')",
+        " AND status IN ('proposed','awaiting_confirm')"
+        + ("" if cfg.get("execution_mode") == "paper" else " AND mode != 'paper'"),
         (proposal["ticker"], proposal["side"], account_name)).fetchone()["c"]
     checks.append(_check("no_duplicate", dup == 0,
                          f"{dup} open {proposal['side']} order(s) already working on {proposal['ticker']}"

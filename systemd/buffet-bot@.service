@@ -12,4 +12,5 @@ WorkingDirectory=%h/buffet-bot
 # with "claude: command not found" (exit 127) — happened on millie 21 Sep.
 Environment=PATH=%h/.local/bin:%h/bin:/usr/local/bin:/usr/bin:/var/lib/snapd/snap/bin
 ExecStart=%h/buffet-bot/run-cycle.sh %i
-TimeoutStartSec=1800
+# The morning cycle does the work of three old ones, so allow it an hour.
+TimeoutStartSec=3600
