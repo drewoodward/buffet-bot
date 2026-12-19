@@ -316,13 +316,13 @@ def cmd_init(args):
 def cmd_sync_positions(args):
     """Replace one account's position snapshot wholesale. Payload is either
     {"account": "cash", "positions": [...]} or, as before 7 Oct 2026, the bare
-    Webull positions array, which means the margin account. Only that
+    Webull positions array, which means the cash account. Only that
     account's rows are replaced."""
     payload = json.loads(args.json)
     if isinstance(payload, dict):
-        account, positions = payload.get("account", "margin"), payload.get("positions") or []
+        account, positions = payload.get("account", "cash"), payload.get("positions") or []
     else:
-        account, positions = "margin", payload
+        account, positions = "cash", payload
     conn = connect()
     ts = now()
     conn.execute("DELETE FROM positions WHERE account=?", (account,))
@@ -467,7 +467,7 @@ def cmd_log_order(args):
          json.dumps(p.get("targets")) if p.get("targets") is not None else None,
          _f(p.get("max_loss_dollars")), p.get("rationale"), p.get("proposal_id"),
          p["status"], p.get("reject_reason"), p.get("broker_ref"),
-         p.get("submitted_at") or now(), now(), p.get("account", "margin")),
+         p.get("submitted_at") or now(), now(), p.get("account", "cash")),
     )
     conn.commit()
     print(json.dumps({"ok": True, "id": cur.lastrowid}))
@@ -535,10 +535,10 @@ def cmd_stop_open(args):
          p.get("expiry"), float(p["quantity"]), float(p["entry_price"]), float(p["stop_price"]),
          float(p["stop_price"]), float(p["entry_price"]), 1 if p.get("fractional") else 0,
          p.get("entry_ref"), p.get("stop_ref"), p.get("proposal_id"), "pending_fill", ts, ts,
-         p.get("account", "margin")),
+         p.get("account", "cash")),
     )
     conn.commit()
-    print(json.dumps({"ok": True, "id": cur.lastrowid, "key": key, "account": p.get("account", "margin")}))
+    print(json.dumps({"ok": True, "id": cur.lastrowid, "key": key, "account": p.get("account", "cash")}))
 
 
 def cmd_cycle_open(args):

@@ -89,8 +89,7 @@ HARD RULES
 - Every proposal passes lib/risk.py first, with market_status and "phase": "morning"
   in the account payload.
   The market-hours check fails closed without it, on purpose.
-- Both accounts in config.json `accounts` (margin and cash): refresh, size, risk-check
-  and report each one separately (orchestrator.md steps 3 and 7).
+- One account, `cash` (orchestrator.md steps 3 and 7). Entries spend settled cash only.
 - Max loss in DOLLARS on every proposal. Report rejected proposals too, with the limit
   that stopped them.
 - A dead source degrades the report; it does not kill the cycle. Say what is missing.

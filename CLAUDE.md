@@ -362,6 +362,20 @@ shared one. The Open API ids are in `.env`: `WEBULL_ACCOUNT_ID` (margin) and
   `day_buying_power` (confirmed 7 Oct 2026). Fractional orders, stops and
   option orders have not been tried on the cash account yet.
 
+## One account, and paper mode enforced (19 Dec 2026)
+
+This section wins over the two-account and execution-mode text above.
+
+- Andre closed the margin account. `cash` is the only entry in
+  `config.json -> accounts` and the default in kb.py, risk.py and the Webull
+  server. Old `margin` rows stay in the database as history.
+- `execution_mode` is `paper` for the first runs on the new VM. The Webull
+  server (`~/mcp/webull-mcp/webull_mcp.py`, outside this repo) refuses to place
+  or cancel production orders unless the mode is `live_direct`. Before this,
+  run-cycle.sh granted the order tools in every mode and only the prompts held
+  paper mode back. trail.py checks the mode itself, so in paper mode it protects
+  no real position.
+
 ## Two cycles and the NAS inbox (15 Dec 2026)
 
 Andre moved the bot to an Ubuntu VM on his Proxmox server and changed two

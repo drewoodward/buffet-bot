@@ -31,6 +31,8 @@ implementations. `config.json -> execution_mode` picks which.
 **`paper`.** The order is recorded in `orders` with `mode='paper'` and
 `status='proposed'`, then scored against real prices at horizon. Nothing leaves
 the machine. This is where a track record gets built while nothing is at stake.
+Do not call the `mcp__webull__*` order tools, and do not `stop-open` a paper
+entry. The Webull server refuses orders in this mode anyway.
 
 **`live_instruction`.** Webull's cloud connector:
 `place_stock_instruction` / `place_option_single_instruction` /
@@ -105,7 +107,7 @@ Only after `lib/risk.py` approves. Every entry carries its stop.
 
 After ANY entry is placed, hand it to the stop watcher, in the same step:
 
-    python3 lib/kb.py stop-open --json '{"account": "margin"|"cash", "ticker": "...", "quantity": ...,
+    python3 lib/kb.py stop-open --json '{"account": "cash", "ticker": "...", "quantity": ...,
       "entry_price": <limit>, "stop_price": <stop>, "entry_ref": "...",
       "stop_ref": "..." | null, "fractional": true|false, "proposal_id": "...",
       "instrument": "EQUITY"|"OPTION", "option_type": ..., "strike": ...,
@@ -117,20 +119,12 @@ works (breakeven at +1R, then trailing), and sells same-day-expiry options at
 15:40 ET. Do not move or cancel a watched stop yourself. To exit a position
 early: `cancel_order` its stop first, then `sell_stock` / `sell_option`.
 
-## Two accounts (since 7 Oct 2026)
+## The account
 
-`config.json -> accounts` lists `margin` and `cash`. Every proposal names its
-account (`"account": "cash"`), and every step for it uses that account:
-
-- every `mcp__webull__*` call passes `account=<name>` (default `margin`), and
-  the broker refs it returns only exist on that account -- cancelling or
-  checking a cash order with the default account finds nothing;
-- `lib/risk.py` gets that account's `get_account(account=...)` payload;
-- `kb.py log-order` and `kb.py stop-open` carry `"account": "<name>"`, so
-  the stop watcher manages the stop on the right account.
-
-The cash account is held to SETTLED cash, which risk.py checks; the pattern
-day trader rule applies only to margin.
+There is one: `cash` (the margin account was closed in Dec 2026). Name it
+everywhere: `account="cash"` on every `mcp__webull__*` call, and
+`"account": "cash"` in the proposal, the risk.py payload, `kb.py log-order` and
+`kb.py stop-open`. Entries are held to SETTLED cash, which risk.py checks.
 
 ## Pre-trade checks
 

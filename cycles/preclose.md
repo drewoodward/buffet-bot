@@ -19,8 +19,6 @@ THE MARKET IS STILL OPEN for another half hour, and that shapes everything below
     an overnight hold, not for the half hour left. lib/trail.py only runs in market
     hours, so a fractional position (no broker-side stop) is unwatched from 16:00
     until 09:30 tomorrow — say so in the report for each one.
-  - An entry stopped out before 16:00 is a day trade. lib/risk.py counts the pattern
-    day trader limit; do not work around it.
   - The stop watcher keeps selling until the close. Leave working orders open; the
     morning cycle books whatever fills after this one.
 
@@ -35,8 +33,8 @@ failed.
 ORDER MATTERS. Trading comes before the bookkeeping, because the close is 30 minutes
 away and prices move while you write.
 
-  1. Open the cycle, health-check sources, refresh the portfolio for both accounts
-     in config.json `accounts` and sync it to the knowledge base (orchestrator steps
+  1. Open the cycle, health-check sources, refresh the portfolio
+     (the `cash` account) and sync it to the knowledge base (orchestrator steps
      1–3). Fetch Alpha Vantage MARKET_STATUS.
 
   2. Reconcile the day so far, before any proposal: fills, rejections, expired
@@ -101,8 +99,7 @@ HARD RULES
 - Execution mode comes from config.json. Do not override it.
 - Every proposal passes lib/risk.py first, with market_status AND "phase": "preclose"
   in the account payload.
-- Both accounts in config.json `accounts`: refresh, size, risk-check and report each
-  one separately.
+- One account, `cash`. Entries spend settled cash only.
 - Max loss in DOLLARS on every proposal. Report rejected proposals too, with the limit
   that stopped them.
 - A dead source degrades the report; it does not kill the cycle. Webull down is the

@@ -56,11 +56,10 @@ allowed to touch real money, and where the results go.
                                       ┌───────────────────────────────────────┐
                                       │ ~/mcp/webull-mcp  (mcp__webull__*)    │
                                       │ webull_broker.py, official Open API   │
-                                      │ SDK. REAL orders, account= margin|cash│
+                                      │ SDK. REAL orders in live_direct only  │
                                       └──────────────────┬────────────────────┘
                                                          ▼
-                                      Webull: Individual Margin  5MS75613
-                                              Individual Cash    CVY4GAV6
+                                      Webull: Individual Cash    CVY4GAV6
 
  SHARED DATA SOURCES (claude.ai account connectors unless noted)
  ─────────────────────────────────────────────────────────────────────────────

@@ -38,13 +38,12 @@ Fill in whatever he left out:
 - No stop on an entry: risk.py requires one. Pick it from the chart (the
   nearest real support for a long), and tell him what you chose and why.
 
-Two accounts (since 7 Oct 2026): `margin` and `cash`, in `config.json ->
-accounts`. Use the account his message names ("in my cash account"). If it
-names none, ask which one before placing anything -- the account changes
-the order, so that counts as ambiguous. Selling something only one account
-holds needs no question. Pass `account=` on every `mcp__webull__*` call and
-in the proposal, the account payload, `log-order` and `stop-open`; see
-execution-agent.md.
+There is one account: `cash`. Pass `account="cash"` on every `mcp__webull__*`
+call and in the proposal, the account payload, `log-order` and `stop-open`.
+
+If `execution_mode` in config.json is not `live_direct`, the Webull server
+refuses every order, sells included. Say so plainly: the order was NOT placed,
+and he can place it in the Webull app.
 
 Then reply in the execution-agent format: ticker, side, quantity, price,
 stop, max loss in dollars, and the order status Webull returned. If the

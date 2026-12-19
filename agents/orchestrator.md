@@ -69,15 +69,11 @@ The inbox is read-only to you. Never move, rename or delete anything in it.
 `kb.py sync-positions`. Every subagent works off this snapshot, never off a
 list remembered from a previous cycle or mentioned in a prompt.
 
-**There are two accounts (since 7 Oct 2026), and every cycle covers both.**
-They are listed in `config.json -> accounts`: `margin` (Individual Margin
-5MS75613) and `cash` (Individual Cash CVY4GAV6). Refresh each one separately
-with the local Webull tools, which take an `account` argument:
-`mcp__webull__get_positions(account=...)` and `mcp__webull__get_account(account=...)`,
-then `kb.py sync-positions --json '{"account": "<name>", "positions": [...]}'`
-once per account. (The claude.ai Webull connector only sees the margin
-account, so it cannot do the cash side.) Report each account's holdings,
-value and cash under its own name.
+**There is one account: `cash`** (Individual Cash CVY4GAV6), listed in
+`config.json -> accounts`. Andre closed the margin account in Dec 2026. Refresh
+it with the local Webull tools: `mcp__webull__get_positions(account="cash")` and
+`mcp__webull__get_account(account="cash")`, then
+`kb.py sync-positions --json '{"account": "cash", "positions": [...]}'`.
 
 If Webull is down, say so loudly and stop: without the real portfolio you do not
 know what you hold, and every downstream judgement would be about the wrong
@@ -151,12 +147,9 @@ contract, prices it from live quotes and sizes it in whole contracts within
 the per-trade cap. An option's max loss is the premium paid unless the stop
 fires first -- say that in dollars.
 
-**Both accounts, every cycle.** A setup worth taking is sized and checked
-once PER ACCOUNT in `config.json -> accounts`: each has its own size, its own
-limits (the `cash` account runs riskier limits, set in its `risk` block),
-and its own risk.py verdict. Put `"account": "<name>"` in the TradeProposal
-and pass THAT account's `get_account` payload (it carries `account` and, for
-cash, `settled_cash`) plus `market_status`. A `cash` proposal is sized from
+**The account.** Put `"account": "cash"` in the TradeProposal and pass its
+`get_account` payload (it carries `account` and `settled_cash`) plus
+`market_status` and `phase`. A `cash` proposal is sized from
 its settled cash, never its total value: buying with unsettled money and
 selling before it settles is a good-faith violation, which gets a cash
 account restricted. risk.py enforces that, and it rejects every new entry

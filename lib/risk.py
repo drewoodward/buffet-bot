@@ -134,7 +134,7 @@ def market_open_now(market_status=None):
 
 def evaluate(proposal, account):
     cfg = load_config()
-    account_name = proposal.get("account") or account.get("account") or "margin"
+    account_name = proposal.get("account") or account.get("account") or "cash"
     acct, r = account_settings(cfg, account_name)
     if acct is None:
         return {"proposal_id": proposal.get("proposal_id"), "ticker": proposal["ticker"], "account": account_name,
